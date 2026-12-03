@@ -11,9 +11,9 @@
     "windows": [
       {
         "title": "青鸟 · 飞书消息助手",
-        "width": 1100,
+        "width": 1180,
         "height": 840,
-        "minWidth": 960,
+        "minWidth": 1040,
         "minHeight": 720,
         "resizable": true,
         "center": true
