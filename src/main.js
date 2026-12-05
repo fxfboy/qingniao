@@ -1470,6 +1470,8 @@ function showMain(name){
   manageOverlay.hidden = name !== 'manage';
   configOverlay.classList.toggle('show', name === 'config');
   manageOverlay.classList.toggle('show', name === 'manage');
+  // 设置分类占左侧机器人列表；离开设置（取消、保存、返回）再把列表换回来
+  $('#sidebar').classList.toggle('mode-settings', name === 'config');
 }
 function openManageView(){
   toggleBotMenu(false);
@@ -1491,9 +1493,9 @@ $('#convSearchInput').addEventListener('input', e => {
 });
 
 const tabToPane = {app:'paneApp', agent:'paneAgent', transfer:'paneTransfer', pref:'panePref', about:'paneAbout'};
-$$('#configOverlay .nav button').forEach(b => {
+$$('#setNav button').forEach(b => {
   b.addEventListener('click', () => {
-    $$('#configOverlay .nav button').forEach(x => x.classList.remove('active'));
+    $$('#setNav button').forEach(x => x.classList.remove('active'));
     b.classList.add('active');
     const target = tabToPane[b.dataset.tab];
     $$('#configOverlay .pane').forEach(p => p.classList.toggle('active', p.id === target));

@@ -134,6 +134,10 @@ textarea{resize:none}
   border-right:1px solid var(--border);
   display:flex;flex-direction:column;min-height:0;
 }
+.side-chat{display:flex;flex-direction:column;flex:1;min-height:0}
+.sidebar .set-nav{display:none;width:auto;flex:1;min-height:0;border-right:none;padding:16px 12px}
+.sidebar.mode-settings .side-chat{display:none}
+.sidebar.mode-settings .set-nav{display:block}
 /* 消息列顶栏：标题 + 设置 + 机器人管理（入口上移到这里） */
 .side-head{
   display:flex;align-items:center;gap:4px;

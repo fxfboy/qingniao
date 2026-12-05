@@ -9,7 +9,8 @@
 <body>
 <div class="app" data-od-id="app-shell">
   <div class="body">
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-chat" id="sideChat">
       <div class="side-head">
         <h2>消息</h2>
         <div class="ops">
@@ -39,6 +40,33 @@
           <span id="statDown">接收 0</span>
         </span>
       </div>
+      </div>
+      <nav class="nav set-nav" id="setNav" aria-label="配置分类">
+        <div class="group-title">凭证</div>
+        <button class="active" data-tab="app" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 9h6v6H9z"/></svg>
+          飞书应用
+        </button>
+        <div class="group-title">集成</div>
+        <button data-tab="agent" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          Agent
+        </button>
+        <div class="group-title">传输</div>
+        <button data-tab="transfer" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4"/><path d="M3.5 7.5L7 4l3.5 3.5"/><path d="M17 8v12"/><path d="M20.5 16.5L17 20l-3.5-3.5"/></svg>
+          文件传输
+        </button>
+        <div class="group-title">通用</div>
+        <button data-tab="pref" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
+          偏好
+        </button>
+        <button data-tab="about" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          关于
+        </button>
+      </nav>
     </aside>
 
     <main class="main">
@@ -121,32 +149,6 @@
           <button class="btn primary" id="saveConfig" type="button">保存</button>
         </div>
         <div class="settings-body">
-          <nav class="nav set-nav" aria-label="配置分类">
-        <div class="group-title">凭证</div>
-        <button class="active" data-tab="app">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 9h6v6H9z"/></svg>
-          飞书应用
-        </button>
-        <div class="group-title">集成</div>
-        <button data-tab="agent">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-          Agent
-        </button>
-        <div class="group-title">传输</div>
-        <button data-tab="transfer">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4"/><path d="M3.5 7.5L7 4l3.5 3.5"/><path d="M17 8v12"/><path d="M20.5 16.5L17 20l-3.5-3.5"/></svg>
-          文件传输
-        </button>
-        <div class="group-title">通用</div>
-        <button data-tab="pref">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
-          偏好
-        </button>
-        <button data-tab="about">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-          关于
-        </button>
-      </nav>
           <div class="set-panes">
             <section class="pane set-pane active" id="paneApp">
         <h3>飞书应用凭证</h3>
