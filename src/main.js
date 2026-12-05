@@ -776,26 +776,57 @@ $('#stream').addEventListener('click', async e => {
   }
 });
 
-/* ===================== 清空记录 ===================== */
+/* ===================== 清空当前会话 ===================== */
+// 只认「这条记录属于这个机器人」。没有 bot_id / 名称的旧记录会在每个会话里露出来，
+// 但它们不属于当前机器人，清空时留下，避免从一个会话删掉所有会话都能看到的条目。
+function recBelongsToBot(rec, bot){
+  if (!bot) return false;
+  if (rec.bot_id && bot.id) return rec.bot_id === bot.id;
+  const name = rec.bot_name || rec.bot || '';
+  if (name && bot.name) return name === bot.name;
+  return false;
+}
 const clearBtn = $('#clearBtn');
 let clearTimer = null;
-clearBtn.addEventListener('click', () => {
+clearBtn.addEventListener('click', async () => {
   if (!clearBtn.classList.contains('confirming')){
     clearBtn.classList.add('confirming');
-    clearBtn.innerHTML = clearBtn.innerHTML.replace('清空记录', '再点一次确认');
+    clearBtn.title = '再点一次，只清空当前会话';
+    clearBtn.setAttribute('aria-label', '再点一次确认清空当前会话');
     clearTimer = setTimeout(resetClear, 4000);
     return;
   }
   resetClear();
-  config.history = [];
-  saveConfig();
+  const bot = config.webhooks[config.last_webhook];
+  if (!bot){
+    toast('还没有当前会话', '先添加一个机器人', 'err');
+    return;
+  }
+  const prev = config.history;
+  const kept = prev.filter(rec => !recBelongsToBot(rec, bot));
+  if (kept.length === prev.length){
+    toast('当前会话没有可清空的记录');
+    return;
+  }
+  config.history = kept;
   renderStream();
-  toast('消息记录已清空');
+  if (invoke){
+    try{
+      await invoke('delete_history_for_bot', { botId: bot.id || '', botName: bot.name || '' });
+    }catch(e){
+      config.history = prev;
+      renderStream();
+      toast('清空失败', String(e).slice(0, 60), 'err');
+      return;
+    }
+  }
+  toast('已清空「' + (bot.name || '当前会话') + '」的记录');
 });
 function resetClear(){
   clearTimeout(clearTimer);
   clearBtn.classList.remove('confirming');
-  clearBtn.innerHTML = clearBtn.innerHTML.replace('再点一次确认', '清空记录');
+  clearBtn.title = '清空当前会话';
+  clearBtn.setAttribute('aria-label', '清空当前会话');
 }
 
 /* ===================== 文件传输：选择 / 确认 / 上传 ===================== */
@@ -1327,7 +1358,6 @@ function renderConvList(){
       '<div class="c-avatar bot" aria-hidden="true"><span class="av-letters">' + initial + '</span></div>'
       + '<div class="c-main">'
       + '<div class="c-row"><span class="c-name">' + esc(bot.name || '未命名') + '</span>'
-      + '<span class="c-tag yellow">机器人</span>'
       + '<span class="c-time">' + esc(convStamp(last && last.time)) + '</span></div>'
       + '<div class="c-row"><span class="c-preview">' + esc(convPreview(last)) + '</span></div>'
       + '</div>';
@@ -1452,7 +1482,6 @@ $('#cancelConfig').addEventListener('click', () => showMain('chat'));
 $('#saveConfig').addEventListener('click', async () => { await saveConfigForm(); showMain('chat'); });
 
 $('#menuGoManage').addEventListener('click', openManageView);
-$('#openManage').addEventListener('click', openManageView);
 $('#openNew').addEventListener('click', openManageView);
 $('#closeManage').addEventListener('click', () => showMain('chat'));
 $('#closeManageFooter').addEventListener('click', () => showMain('chat'));

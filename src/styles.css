@@ -247,6 +247,9 @@ textarea{resize:none}
 .ch-op{width:30px;height:30px;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;color:var(--fg-4)}
 .ch-op:hover{background:var(--hover-bg);color:var(--fg)}
 .ch-op svg{width:17px;height:17px}
+.ch-op-confirm{display:none}
+#clearBtn.confirming{width:auto;padding:0 8px;gap:4px;color:var(--danger)}
+#clearBtn.confirming .ch-op-confirm{display:inline;font-size:12px;line-height:1}
 .ch-tabs{display:flex;gap:2px;margin-top:6px}
 .ch-members{display:flex;align-items:center;margin-left:2px}
 .ch-members .mem{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff;border:1.5px solid var(--bg-1);flex:none}
@@ -507,7 +510,11 @@ textarea{resize:none}
 .why{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .why b{font-weight:500;color:var(--fg-2)}
 .cnt{flex:none;font-variant-numeric:tabular-nums}
-.ed-tip{font-size:11px;color:var(--fg-3);margin-top:4px;display:flex;justify-content:flex-end}
+.intent-bar .ed-tip{
+  margin:0 0 0 12px;font-size:11px;line-height:1;color:var(--fg-3);
+  display:flex;align-items:center;flex:none;white-space:nowrap;
+}
+.intent-bar .ed-tip kbd{font:inherit;color:inherit}
 
 /* ============================================================
    设置视图（飞书样式：左侧分类导航 + 右侧内容，铺满窗口）
@@ -1057,8 +1064,8 @@ button.conv-item,.conv-item{width:100%;text-align:left;font:inherit;color:inheri
 .post-img{max-width:240px;max-height:160px;border-radius:6px;display:block;margin-top:4px}
 .post-img-ph{display:inline-block;font-size:12px;color:var(--fg-3);border:1px dashed var(--border-strong);border-radius:4px;padding:2px 6px}
 
-.clearBtn-hover, #clearBtn:hover{background:var(--hover-bg);color:var(--fg)}
-#clearBtn.confirming{color:var(--danger)}
+#clearBtn:hover{background:var(--hover-bg);color:var(--fg)}
+#clearBtn.confirming,#clearBtn.confirming:hover{color:var(--danger);background:rgba(245,63,63,.12)}
 
   .expand{
     position: fixed; inset: 0; z-index: 130;

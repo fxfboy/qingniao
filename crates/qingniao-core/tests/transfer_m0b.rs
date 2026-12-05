@@ -7,7 +7,9 @@
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64URL;
 use base64::Engine as _;
-use qingniao_core::config::{delete_history_entry, modify, replace_preserving_history};
+use qingniao_core::config::{
+    delete_history_entry, delete_history_for_bot, modify, replace_preserving_history,
+};
 use qingniao_core::transfer::crypto::{self, ChunkMeta, Envelope, Metadata};
 use qingniao_core::transfer::engine::{ChunkStore, ClaimResult, Engine, FixedHost, KeySource};
 use sha2::{Digest, Sha256};
@@ -310,6 +312,46 @@ fn m0b_delete_history_entry_locates_under_lock() {
     // 再删不存在的 → 0 条，不出错
     let n = delete_history_entry(&cfg, "2026-09-19T02:00:00.000Z", "file").expect("幂等");
     assert_eq!(n, 0);
+}
+
+#[test]
+fn delete_history_for_bot_keeps_other_bots_and_unattributed() {
+    let dir = temp_root("clear-bot");
+    let cfg = dir.join("qingniao.json");
+    std::fs::write(
+        &cfg,
+        r#"{
+  "schema_version": 2,
+  "history": [
+    {"time":"t1","kind":"text","bot_id":"b-aaaa","bot":"甲","text":"甲的消息"},
+    {"time":"t2","kind":"text","bot_id":"b-bbbb","bot":"乙","text":"乙的消息"},
+    {"time":"t3","kind":"text","bot":"甲","text":"甲的旧记录，没有 id"},
+    {"time":"t4","kind":"file","dir":"in","name":"取回.zip"},
+    {"time":"t5","kind":"text","bot_name":"丙","text":"只有名称"}
+  ]
+}"#,
+    )
+    .unwrap();
+
+    let n = delete_history_for_bot(&cfg, "b-aaaa", "甲").expect("清空甲");
+    assert_eq!(n, 2, "id 命中的甲，以及没有 id 但名称是甲的旧记录");
+    let disk: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&cfg).unwrap()).unwrap();
+    let texts: Vec<&str> = disk["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            r.get("text")
+                .and_then(|v| v.as_str())
+                .or_else(|| r.get("name").and_then(|v| v.as_str()))
+                .unwrap_or("")
+        })
+        .collect();
+    assert_eq!(texts, vec!["乙的消息", "取回.zip", "只有名称"]);
+
+    let err = delete_history_for_bot(&cfg, "", "").expect_err("空目标必须拒绝");
+    assert!(err.contains("拒绝清空"));
 }
 
 /// D4/P2-4：modify 并发安全，且临时文件名含 pid（固定名会两进程互踩）

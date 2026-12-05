@@ -441,6 +441,26 @@ fn delete_history_item(app: tauri::AppHandle, time: String, kind: String) -> Res
     Ok(n)
 }
 
+/// 只清空当前机器人的历史。无归属的旧记录不删。
+#[tauri::command]
+fn delete_history_for_bot(
+    app: tauri::AppHandle,
+    bot_id: String,
+    bot_name: String,
+) -> Result<usize, String> {
+    let path = config_path(&app)?;
+    let n = qingniao_core::config::delete_history_for_bot(&path, &bot_id, &bot_name).map_err(|e| {
+        write_log(&app, LV_ERROR, &format!("delete_history_for_bot 失败: {e}"));
+        e
+    })?;
+    write_log(
+        &app,
+        LV_INFO,
+        &format!("delete_history_for_bot: 删除 {n} 条（{bot_name}）"),
+    );
+    Ok(n)
+}
+
 /// R8（M0b）：追加单条历史（kind=file 传输记录的落盘路径；HISTORY_CAP 由 core 强制）
 #[tauri::command]
 fn append_history_item(app: tauri::AppHandle, rec: serde_json::Value) -> Result<(), String> {
@@ -1643,6 +1663,7 @@ pub fn run() {
             load_config,
             save_config,
             delete_history_item,
+            delete_history_for_bot,
             append_history_item,
             send_webhook,
             upload_image,
