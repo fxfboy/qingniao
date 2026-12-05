@@ -195,7 +195,11 @@ function activeEd(){ return $('#expand').classList.contains('show') ? expEd : ed
 
 const TYPE_LABEL = { text:'文本', post:'富文本', image:'图片', interactive:'交互卡片' };
 /* 类型识别走 Rust core（invoke 'analyze'，D15：150ms 防抖 + 递增序号，仅最新序号生效）；
- * Tauri 不可用时降级到 src/message.js 的本地 detectType（同一基线实现） */
+ * Tauri 不可用或 analyze 失败时降级到 message.js（挂在 globalThis.__qnMessage，不是全局函数） */
+function detectType(text, chips){
+  const fn = globalThis.__qnMessage && globalThis.__qnMessage.detectType;
+  return fn ? fn(text, chips) : { t:'text', why:'本地识别不可用' };
+}
 let analyzeSeq = 0, analyzeTimer = null, lastAnalysis = { t:'text', why:'' };
 function analyzeAsync(){
   const seq = ++analyzeSeq;
@@ -254,6 +258,12 @@ function updateBotLabels(){
   $('#convName').textContent = bot ? bot.name : '消息记录';
   ed.setAttribute('data-ph', '发送给 ' + name);
   ed.setAttribute('aria-label', '发送给 ' + name);
+  const meta = $('#chMeta');
+  if (meta) meta.textContent = bot
+    ? ('自定义机器人 · ' + (bot.secret ? '已设置签名' : '未设置签名'))
+    : '还没有发送目标，点右上角加号添加';
+  const av = $('#chAvatar');
+  if (av) av.textContent = bot ? String(bot.name || '机').slice(0, 1) : '青';
 }
 [ed, expEd].forEach(el => {
   el.addEventListener('input', ev => {
@@ -626,11 +636,21 @@ function renderRecord(rec){
   art._rec = rec;
   return art;
 }
+function recMatchesBot(rec, bot){
+  if (!bot) return true;
+  if (rec.bot_id && bot.id) return rec.bot_id === bot.id;
+  const name = rec.bot_name || rec.bot || '';
+  if (name && bot.name) return name === bot.name;
+  return !rec.bot_id && !name;
+}
+function visibleHistory(){
+  return config.history.filter(rec => recMatchesBot(rec, config.webhooks[config.last_webhook]));
+}
 function renderStream(){
   const stream = $('#stream');
   stream.innerHTML = '';
   let lastDay = null;
-  for (const rec of config.history){
+  for (const rec of visibleHistory()){
     const dk = dayKey(rec.time);
     if (dk !== lastDay){
       lastDay = dk;
@@ -642,6 +662,7 @@ function renderStream(){
     stream.appendChild(renderRecord(rec));
   }
   refreshStats();
+  renderConvList();
   scrollToEnd(false);
 }
 function addRecord(rec, persist = true){
@@ -651,6 +672,11 @@ function addRecord(rec, persist = true){
   if (persist) {
     if (invoke) invoke('append_history_item', { rec }).catch(e => console.error('历史追加失败', e));
     else saveConfig(); // 非 Tauri 环境（原型预览）兜底
+  }
+  renderConvList();
+  if (!recMatchesBot(rec, config.webhooks[config.last_webhook])){
+    refreshStats();
+    return null;
   }
   // 增量插入
   const stream = $('#stream');
@@ -677,7 +703,7 @@ function refreshStats(){
   const inc = all.filter(m => m.dir === 'in').length;
   $('#statUp').textContent = '发出 ' + out;
   $('#statDown').textContent = '接收 ' + inc;
-  $('#chatEmpty').classList.toggle('show', all.length === 0);
+  $('#chatEmpty').classList.toggle('show', visibleHistory().length === 0);
 }
 
 /* ===================== 消息悬停操作 ===================== */
@@ -750,26 +776,57 @@ $('#stream').addEventListener('click', async e => {
   }
 });
 
-/* ===================== 清空记录 ===================== */
+/* ===================== 清空当前会话 ===================== */
+// 只认「这条记录属于这个机器人」。没有 bot_id / 名称的旧记录会在每个会话里露出来，
+// 但它们不属于当前机器人，清空时留下，避免从一个会话删掉所有会话都能看到的条目。
+function recBelongsToBot(rec, bot){
+  if (!bot) return false;
+  if (rec.bot_id && bot.id) return rec.bot_id === bot.id;
+  const name = rec.bot_name || rec.bot || '';
+  if (name && bot.name) return name === bot.name;
+  return false;
+}
 const clearBtn = $('#clearBtn');
 let clearTimer = null;
-clearBtn.addEventListener('click', () => {
+clearBtn.addEventListener('click', async () => {
   if (!clearBtn.classList.contains('confirming')){
     clearBtn.classList.add('confirming');
-    clearBtn.innerHTML = clearBtn.innerHTML.replace('清空记录', '再点一次确认');
+    clearBtn.title = '再点一次，只清空当前会话';
+    clearBtn.setAttribute('aria-label', '再点一次确认清空当前会话');
     clearTimer = setTimeout(resetClear, 4000);
     return;
   }
   resetClear();
-  config.history = [];
-  saveConfig();
+  const bot = config.webhooks[config.last_webhook];
+  if (!bot){
+    toast('还没有当前会话', '先添加一个机器人', 'err');
+    return;
+  }
+  const prev = config.history;
+  const kept = prev.filter(rec => !recBelongsToBot(rec, bot));
+  if (kept.length === prev.length){
+    toast('当前会话没有可清空的记录');
+    return;
+  }
+  config.history = kept;
   renderStream();
-  toast('消息记录已清空');
+  if (invoke){
+    try{
+      await invoke('delete_history_for_bot', { botId: bot.id || '', botName: bot.name || '' });
+    }catch(e){
+      config.history = prev;
+      renderStream();
+      toast('清空失败', String(e).slice(0, 60), 'err');
+      return;
+    }
+  }
+  toast('已清空「' + (bot.name || '当前会话') + '」的记录');
 });
 function resetClear(){
   clearTimeout(clearTimer);
   clearBtn.classList.remove('confirming');
-  clearBtn.innerHTML = clearBtn.innerHTML.replace('再点一次确认', '清空记录');
+  clearBtn.title = '清空当前会话';
+  clearBtn.setAttribute('aria-label', '清空当前会话');
 }
 
 /* ===================== 文件传输：选择 / 确认 / 上传 ===================== */
@@ -1241,25 +1298,83 @@ function renderBotMenu(){
     btn.innerHTML = '<span class="bdot'+(bot.secret?'':' muted')+'" aria-hidden="true"></span>'
       + '<div class="binfo"><b>'+esc(bot.name)+'</b><span>'+esc(shortUrl)+'</span></div>'
       + '<svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
-    btn.addEventListener('click', () => {
-      const bot = config.webhooks[idx] || {};
-      config.last_webhook = idx;
-      // 同步 core 的默认 bot 解析（default_bot 优先读 last_bot_id）；
-      // 旧数据 bot 无 id 时删除该键，让 core 退回按 last_webhook 解析
-      if (bot.id) config.last_bot_id = bot.id; else delete config.last_bot_id;
-      saveConfig();
-      renderBotMenu(); updateBotPicker(); toggleBotMenu(false);
-    });
+    btn.addEventListener('click', () => selectWebhook(idx));
     botMenu.insertBefore(btn, divider);
   });
   const title = $('.bot-menu-title', botMenu);
   if (title) title.textContent = '发送目标 · ' + config.webhooks.length + ' 个机器人';
+}
+function selectWebhook(idx){
+  const bot = config.webhooks[idx] || {};
+  config.last_webhook = idx;
+  // 同步 core 的默认 bot 解析（default_bot 优先读 last_bot_id）；
+  // 旧数据 bot 无 id 时删除该键，让 core 退回按 last_webhook 解析
+  if (bot.id) config.last_bot_id = bot.id; else delete config.last_bot_id;
+  saveConfig();
+  renderBotMenu();
+  updateBotPicker();
+  toggleBotMenu(false);
+  showMain('chat');
+  renderStream();
+}
+let convQuery = '';
+function convStamp(iso){
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return fmtClock(d);
+  return (d.getMonth() + 1) + '月' + d.getDate() + '日';
+}
+function convPreview(rec){
+  if (!rec) return '还没有消息';
+  if (rec.kind === 'file') return (rec.dir === 'in' ? '取回 ' : '文件 ') + (rec.name || '');
+  return String(rec.summary || rec.text || '').replace(/\s+/g, ' ').slice(0, 42);
+}
+function renderConvList(){
+  const list = $('#convList');
+  if (!list || !config) return;
+  const q = convQuery.toLowerCase();
+  const rows = config.webhooks
+    .map((bot, idx) => ({bot, idx}))
+    .filter(x => !q || String(x.bot.name || '').toLowerCase().includes(q));
+  list.innerHTML = '';
+  if (!rows.length){
+    const empty = document.createElement('div');
+    empty.className = 'conv-empty';
+    empty.textContent = config.webhooks.length ? '没有匹配的会话' : '还没有机器人。点右上角加号添加一个飞书群机器人。';
+    list.appendChild(empty);
+    return;
+  }
+  for (const {bot, idx} of rows){
+    const msgs = config.history.filter(rec => recMatchesBot(rec, bot));
+    const last = msgs[msgs.length - 1];
+    const item = document.createElement('div');
+    item.className = 'conv-item' + (idx === config.last_webhook ? ' active' : '');
+    item.setAttribute('role', 'button');
+    item.tabIndex = 0;
+    const initial = esc(String(bot.name || '机').slice(0, 1));
+    item.innerHTML =
+      '<div class="c-avatar bot" aria-hidden="true"><span class="av-letters">' + initial + '</span></div>'
+      + '<div class="c-main">'
+      + '<div class="c-row"><span class="c-name">' + esc(bot.name || '未命名') + '</span>'
+      + '<span class="c-time">' + esc(convStamp(last && last.time)) + '</span></div>'
+      + '<div class="c-row"><span class="c-preview">' + esc(convPreview(last)) + '</span></div>'
+      + '</div>';
+    const choose = () => selectWebhook(idx);
+    item.addEventListener('click', choose);
+    item.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); choose(); }
+    });
+    list.appendChild(item);
+  }
 }
 function updateBotPicker(){
   const bot = config.webhooks[config.last_webhook];
   $('#currentBotName').textContent = bot ? bot.name : '未设置';
   $('#currentBotHint').textContent = bot ? (bot.secret ? '已设置签名' : '未设置签名') : '';
   updateBotLabels();
+  renderConvList();
 }
 function renderBotList(){
   const list = $('#botList');
@@ -1294,9 +1409,12 @@ function renderBotList(){
   refreshBotCount();
 }
 function refreshBotCount(){
-  $('#botCountLabel').textContent = '共 ' + config.webhooks.length + ' 个机器人';
+  const n = config.webhooks.length;
+  $('#botCountLabel').textContent = '共 ' + n + ' 个机器人';
+  const side = $('#sideBotCount');
+  if (side) side.textContent = String(n);
   const title = $('#botMenu .bot-menu-title');
-  if (title) title.textContent = '发送目标 · ' + config.webhooks.length + ' 个机器人';
+  if (title) title.textContent = '发送目标 · ' + n + ' 个机器人';
 }
 $('#botList').addEventListener('click', e => {
   const btn = e.target.closest('[data-action]');
@@ -1315,7 +1433,7 @@ $('#botList').addEventListener('click', e => {
     const cur = config.webhooks[idx] = config.webhooks[idx] || {};
     if(!cur.id) cur.id = genBotId();
     Object.assign(cur, {name: inputs[0].value.trim() || '未命名', secret: inputs[1].value.trim(), url: inputs[2].value.trim()});
-    saveConfig(); renderBotList(); renderBotMenu(); updateBotPicker();
+    saveConfig(); renderBotList(); renderBotMenu(); updateBotPicker(); renderStream();
   } else if(action === 'cancel-edit'){ item.classList.remove('editing'); }
   else if(action === 'delete'){
     $$('.bot-list-item').forEach(x => { if(x !== item) x.classList.remove('editing','confirming-delete'); });
@@ -1324,7 +1442,7 @@ $('#botList').addEventListener('click', e => {
   else if(action === 'confirm-delete'){
     config.webhooks.splice(idx, 1);
     if(config.last_webhook >= config.webhooks.length) config.last_webhook = Math.max(0, config.webhooks.length-1);
-    saveConfig(); renderBotList(); renderBotMenu(); updateBotPicker();
+    saveConfig(); renderBotList(); renderBotMenu(); updateBotPicker(); renderStream();
   }
 });
 $('#addBotBtn').addEventListener('click', () => {
@@ -1337,7 +1455,7 @@ $('#addBotBtn').addEventListener('click', () => {
     return;
   }
   config.webhooks.push({id: genBotId(), name, secret, url});
-  saveConfig(); renderBotList(); renderBotMenu(); updateBotPicker();
+  saveConfig(); renderBotList(); renderBotMenu(); updateBotPicker(); renderStream();
   $('#addBotName').value = ''; $('#addBotSecret').value = ''; $('#addBotUrl').value = '';
 });
 
@@ -1346,19 +1464,38 @@ const configOverlay = $('#configOverlay');
 const manageOverlay = $('#manageOverlay');
 $$('.overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o) o.classList.remove('show'); }));
 
-$('#openConfig').addEventListener('click', () => { loadConfigForm(); configOverlay.classList.add('show'); });
-$('#closeConfig').addEventListener('click', () => configOverlay.classList.remove('show'));
-$('#cancelConfig').addEventListener('click', () => configOverlay.classList.remove('show'));
-$('#saveConfig').addEventListener('click', async () => { await saveConfigForm(); configOverlay.classList.remove('show'); });
+function showMain(name){
+  $('#chatView').hidden = name !== 'chat';
+  configOverlay.hidden = name !== 'config';
+  manageOverlay.hidden = name !== 'manage';
+  configOverlay.classList.toggle('show', name === 'config');
+  manageOverlay.classList.toggle('show', name === 'manage');
+  // 设置分类占左侧机器人列表；离开设置（取消、保存、返回）再把列表换回来
+  $('#sidebar').classList.toggle('mode-settings', name === 'config');
+}
+function openManageView(){
+  toggleBotMenu(false);
+  renderBotList();
+  showMain('manage');
+}
+$('#openConfig').addEventListener('click', () => { loadConfigForm(); showMain('config'); });
+$('#closeConfig').addEventListener('click', () => showMain('chat'));
+$('#cancelConfig').addEventListener('click', () => showMain('chat'));
+$('#saveConfig').addEventListener('click', async () => { await saveConfigForm(); showMain('chat'); });
 
-$('#menuGoManage').addEventListener('click', () => { toggleBotMenu(false); renderBotList(); manageOverlay.classList.add('show'); });
-$('#closeManage').addEventListener('click', () => manageOverlay.classList.remove('show'));
-$('#closeManageFooter').addEventListener('click', () => manageOverlay.classList.remove('show'));
+$('#menuGoManage').addEventListener('click', openManageView);
+$('#openNew').addEventListener('click', openManageView);
+$('#closeManage').addEventListener('click', () => showMain('chat'));
+$('#closeManageFooter').addEventListener('click', () => showMain('chat'));
+$('#convSearchInput').addEventListener('input', e => {
+  convQuery = e.target.value.trim();
+  renderConvList();
+});
 
 const tabToPane = {app:'paneApp', agent:'paneAgent', transfer:'paneTransfer', pref:'panePref', about:'paneAbout'};
-$$('#configOverlay .nav button').forEach(b => {
+$$('#setNav button').forEach(b => {
   b.addEventListener('click', () => {
-    $$('#configOverlay .nav button').forEach(x => x.classList.remove('active'));
+    $$('#setNav button').forEach(x => x.classList.remove('active'));
     b.classList.add('active');
     const target = tabToPane[b.dataset.tab];
     $$('#configOverlay .pane').forEach(p => p.classList.toggle('active', p.id === target));
@@ -1496,6 +1633,10 @@ document.addEventListener('keydown', e => {
   if (expand.classList.contains('show')){ closeExpand(); return; }
   closeAddMenu();
   if (rvOverlay.classList.contains('show')){ closeRetrieve(); return; }
+  if (configOverlay.classList.contains('show') || manageOverlay.classList.contains('show')){
+    showMain('chat');
+    return;
+  }
   $$('.overlay').forEach(o => o.classList.remove('show'));
 });
 

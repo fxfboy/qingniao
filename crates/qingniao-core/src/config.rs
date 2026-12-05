@@ -434,6 +434,50 @@ pub fn delete_history_entry(config_path: &Path, time: &str, kind: &str) -> Resul
     })
 }
 
+fn history_bot_id(rec: &Value) -> &str {
+    rec.get("bot_id").and_then(|v| v.as_str()).unwrap_or("")
+}
+
+fn history_bot_name(rec: &Value) -> &str {
+    rec.get("bot_name")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .or_else(|| rec.get("bot").and_then(|v| v.as_str()))
+        .unwrap_or("")
+}
+
+/// 记录是否属于这个机器人。两边都有 `bot_id` 时只比 id；否则比名称（`bot_name` 或 `bot`）。
+/// 没有归属的记录返回 false，避免从一个会话清掉所有会话都能看到的旧条目。
+fn record_belongs_to_bot(rec: &Value, bot_id: &str, bot_name: &str) -> bool {
+    let rec_id = history_bot_id(rec);
+    if !bot_id.is_empty() && !rec_id.is_empty() {
+        return rec_id == bot_id;
+    }
+    let rec_name = history_bot_name(rec);
+    !bot_name.is_empty() && !rec_name.is_empty() && rec_name == bot_name
+}
+
+/// 锁内删除属于指定机器人的历史，返回删除条数。`bot_id` 与 `bot_name` 都空时拒绝，避免误清空。
+pub fn delete_history_for_bot(
+    config_path: &Path,
+    bot_id: &str,
+    bot_name: &str,
+) -> Result<usize, String> {
+    if bot_id.is_empty() && bot_name.is_empty() {
+        return Err("没有当前机器人，拒绝清空".into());
+    }
+    modify(config_path, |cfg| {
+        let arr = cfg
+            .raw
+            .get_mut("history")
+            .and_then(|v| v.as_array_mut())
+            .ok_or("history 缺失或不是数组")?;
+        let before = arr.len();
+        arr.retain(|r| !record_belongs_to_bot(r, bot_id, bot_name));
+        Ok(before - arr.len())
+    })
+}
+
 /// R8（M0b）：锁内追加历史条目（APP 侧 kind=file 记录的追加路径；HISTORY_CAP 由 push_history 强制）。
 pub fn append_history_item(config_path: &Path, rec: Value) -> Result<(), String> {
     modify(config_path, |cfg| {
