@@ -452,16 +452,16 @@
         <p class="desc">每个机器人对应一个飞书群，青鸟据此决定消息发去哪里。<b style="color:var(--fg);font-weight:500">签名密钥</b>是可选的：留空则不带签名，飞书群若开启了「仅接受签名」会拒收。</p>
         <div class="bot-list" id="botList"></div>
 
-        <h4 style="margin: 22px 0 0; font-size:11px; color: var(--muted); text-transform:uppercase; letter-spacing:0.6px; font-weight:600">添加新机器人</h4>
+        <h4 class="manage-sub">添加新机器人</h4>
         <div class="add-bot-form">
-          <input type="text" id="addBotName" placeholder="名称（如：测试群机器人）" />
-          <input type="text" id="addBotSecret" placeholder="签名密钥（没有可留空）" />
-          <input type="text" id="addBotUrl" class="full" placeholder="Webhook 地址 https://open.feishu.cn/open-apis/bot/v2/hook/…" />
-          <div class="foot">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-            <span id="addBotError">签名密钥用于自动计算 sign，留空则不带签名</span>
-            <div class="spacer"></div>
-            <button class="btn-primary" id="addBotBtn" style="padding: 7px 14px">添加</button>
+          <div class="edit-grid">
+            <input type="text" id="addBotName" placeholder="名称" />
+            <input type="text" id="addBotSecret" placeholder="签名密钥（留空则不带签名）" />
+            <input type="text" id="addBotUrl" class="full" placeholder="Webhook 地址" />
+          </div>
+          <div class="edit-actions">
+            <span class="edit-hint" id="addBotError">签名密钥用于自动计算 sign，留空则不带签名</span>
+            <button class="primary" id="addBotBtn" type="button">添加</button>
           </div>
         </div>
         </div>
